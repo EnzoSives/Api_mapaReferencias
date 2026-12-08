@@ -1,6 +1,8 @@
 import { Controller, Get, Post, Body, Param, Put, Delete, Query, ParseIntPipe } from '@nestjs/common';
 import { MarcadorService } from './marcador.service';
 import { Marcador } from './entities/marcador.entity';
+import { Roles } from '../roles/roles.decorador';
+import { Role } from '../roles/rol.enum';
 
 @Controller('marcador')
 export class MarcadorController {
@@ -88,6 +90,7 @@ export class MarcadorController {
    * Cierra masivamente todos los marcadores para un año específico
    * POST /marcador/anual/:anio/cerrar-masivo
    */
+  @Roles(Role.SuperAdmin, Role.Admin)
   @Post('anual/:anio/cerrar-masivo')
   cerrarAnioMasivo(@Param('anio') anio: string) {
     return this.marcadorService.cerrarAnioMasivo(+anio);

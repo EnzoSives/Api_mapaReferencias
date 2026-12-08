@@ -1,28 +1,39 @@
-import { CanActivate, ExecutionContext, Injectable } from '@nestjs/common';
+import {
+  CanActivate,
+  ExecutionContext,
+  ForbiddenException,
+  Injectable,
+} from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
+import { IS_PUBLIC_KEY } from '../auth/public.decorator';
 import { ROLES_KEY } from './roles.decorador';
 import { Role } from './rol.enum';
+
+// Permisos por defecto según el tipo de operación (@Roles() los reemplaza)
+const PUEDEN_ESCRIBIR = [Role.SuperAdmin, Role.Admin, Role.User];
+const PUEDEN_BORRAR = [Role.SuperAdmin, Role.Admin];
 
 @Injectable()
 export class RolesGuard implements CanActivate {
   constructor(private reflector: Reflector) {}
 
   canActivate(context: ExecutionContext): boolean {
-    const requiredRoles = this.reflector.getAllAndOverride<Role[]>(ROLES_KEY, [
-      context.getHandler(),
-      context.getClass(),
-    ]);
-    if (!requiredRoles) {
-      return true; // Si no se requiere rol, permitir acceso
+    const destino = [context.getHandler(), context.getClass()];
+    if (this.reflector.getAllAndOverride<boolean>(IS_PUBLIC_KEY, destino)) {
+      return true;
     }
 
-    const { user } = context.switchToHttp().getRequest();
+    const { user, method } = context.switchToHttp().getRequest();
+    let permitidos = this.reflector.getAllAndOverride<Role[]>(ROLES_KEY, destino);
 
-    // Verificar que el usuario esté presente y tenga roles definidos
-    if (!user || !user.roles) {
-      return false;  // Si no hay usuario o no tiene roles, negar el acceso
+    if (!permitidos) {
+      if (method === 'GET' || method === 'HEAD') return true; // cualquier usuario con sesión
+      permitidos = method === 'DELETE' ? PUEDEN_BORRAR : PUEDEN_ESCRIBIR;
     }
 
-    return requiredRoles.some((role) => user.roles.includes(role));
+    if (!permitidos.includes(user?.rol)) {
+      throw new ForbiddenException('No tenés permiso para hacer esta acción');
+    }
+    return true;
   }
 }

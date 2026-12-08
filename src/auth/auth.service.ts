@@ -1,6 +1,7 @@
 import { UserService } from 'src/user/user.service';
 import { RegisterDto } from './dto/register.dto';
 import { LoginDto } from './dto/login.dto';
+import { ChangePasswordDto } from './dto/change-password.dto';
 import {
   Injectable,
   BadRequestException,
@@ -8,7 +9,6 @@ import {
 } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import * as bcrypt from 'bcrypt';
-import { Roles } from 'src/roles/roles.decorador';
 
 @Injectable()
 export class AuthService {
@@ -27,12 +27,24 @@ export class AuthService {
       throw new BadRequestException('La contraseña es requerida');
     }
 
-    return await this.userService.create({
+    const creado = await this.userService.create({
       name,
       email,
       password: await bcrypt.hash(password, 10),
       rol,
     });
+    const { password: _hash, ...publico } = creado;
+    return publico;
+  }
+
+  /** Datos del usuario sin la contraseña */
+  async findPublicUser(id: number | undefined) {
+    const user = id ? await this.userService.findOneById(id) : null;
+    if (!user) {
+      throw new UnauthorizedException('Usuario no encontrado');
+    }
+    const { password: _hash, ...publico } = user;
+    return publico;
   }
   async login({ name, password }: LoginDto) {
     // Busca al usuario por username en lugar de email
@@ -50,7 +62,7 @@ export class AuthService {
     console.log(user.rol); // Verifica que el rol esté correctamente asignado
 
     // Incluye el rol en el payload del JWT
-    const payload = { username: user.name, rol: user.rol }; // Cambiado a username
+    const payload = { sub: user.id, username: user.name, rol: user.rol };
     const access_token = await this.jwtService.signAsync(payload);
 
     return {
@@ -58,6 +70,40 @@ export class AuthService {
       username: user.name, // Nombre de usuario en lugar de email
       rol: user.rol, // Incluye explícitamente el rol en la respuesta
     };
+  }
+
+  async changePassword(
+    userId: number | undefined,
+    { currentPassword, newPassword }: ChangePasswordDto,
+  ) {
+    // Tokens emitidos antes de este cambio no traen "sub"
+    if (!userId) {
+      throw new UnauthorizedException(
+        'Sesión desactualizada, volvé a iniciar sesión',
+      );
+    }
+
+    const user = await this.userService.findByIdWithPassword(userId);
+    if (!user) {
+      throw new UnauthorizedException('Usuario no encontrado');
+    }
+
+    const isValid = await bcrypt.compare(currentPassword, user.password);
+    if (!isValid) {
+      throw new BadRequestException('La contraseña actual es incorrecta');
+    }
+
+    if (await bcrypt.compare(newPassword, user.password)) {
+      throw new BadRequestException(
+        'La nueva contraseña debe ser distinta a la actual',
+      );
+    }
+
+    await this.userService.updatePassword(
+      userId,
+      await bcrypt.hash(newPassword, 10),
+    );
+    return { message: 'Contraseña actualizada' };
   }
 
   async getUserByToken(token: string) {
