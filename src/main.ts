@@ -1,3 +1,5 @@
+// Va primero: carga .env antes de que se evalúe AppModule
+import 'dotenv/config';
 import { NestFactory } from '@nestjs/core';
 import { AppModule } from './app.module';
 

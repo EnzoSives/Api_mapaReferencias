@@ -17,16 +17,27 @@ import { SaludModule } from './salud/salud.module';
 import { MarcadorSegModule } from './seguridad/marcador-seg/marcador-seg.module';
 
 
+const faltantes = ['DB_HOST', 'DB_USER', 'DB_PASSWORD', 'DB_NAME', 'JWT_SECRET'].filter(
+  (clave) => !process.env[clave],
+);
+if (faltantes.length) {
+  throw new Error(
+    `Faltan variables de entorno: ${faltantes.join(', ')}. Copiá .env.example a .env y completalo.`,
+  );
+}
+
 @Module({
   imports: [
     TypeOrmModule.forRoot({
       type: 'mysql',
-      host: '179.43.127.133',
-      port: 3306,
-      username: 'insp_pruebas',
-      password: '%#zn7ajqx0qrljLr',
-      database: 'mapa-referencias',
-      entities: [__dirname + '/**/*.entity{.ts,.js}'],
+      host: process.env.DB_HOST,
+      port: Number(process.env.DB_PORT ?? 3306),
+      username: process.env.DB_USER,
+      password: process.env.DB_PASSWORD,
+      database: process.env.DB_NAME,
+      // Se toman de cada forFeature(). Un glob con __dirname carga las clases
+      // dos veces en Windows si la terminal arranca desde "c:\" en minúscula.
+      autoLoadEntities: true,
       synchronize: false,
     }),
     AuthModule,
