@@ -2,6 +2,7 @@ import {
   Body,
   Controller,
   Get,
+  Ip,
   Post,
   Request,
   ValidationPipe,
@@ -13,6 +14,7 @@ import { ChangePasswordDto } from './dto/change-password.dto';
 import { LoginDto } from './dto/login.dto';
 import { RegisterDto } from './dto/register.dto';
 import { Public } from './public.decorator';
+import { conLimiteDeIntentos } from './limite-login';
 
 const validar = new ValidationPipe({ transform: true });
 
@@ -29,8 +31,10 @@ export class AuthController {
 
   @Public()
   @Post('login')
-  login(@Body() loginDto: LoginDto) {
-    return this.authService.login(loginDto);
+  login(@Body(validar) loginDto: LoginDto, @Ip() ip: string) {
+    return conLimiteDeIntentos(loginDto.name, ip, () =>
+      this.authService.login(loginDto),
+    );
   }
 
   // Todos los roles pueden cambiar su propia contraseña

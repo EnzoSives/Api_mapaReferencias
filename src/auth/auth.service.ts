@@ -51,12 +51,12 @@ export class AuthService {
     const user = await this.userService.findByUsernameWithPassword(name);
 
     if (!user) {
-      throw new UnauthorizedException('Nombre de usuario incorrecto');
+      throw new UnauthorizedException('Usuario o contraseña incorrectos');
     }
 
     const isPasswordValid = await bcrypt.compare(password, user.password);
     if (!isPasswordValid) {
-      throw new UnauthorizedException('Contraseña incorrecta');
+      throw new UnauthorizedException('Usuario o contraseña incorrectos');
     }
 
     console.log(user.rol); // Verifica que el rol esté correctamente asignado
