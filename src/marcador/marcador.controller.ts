@@ -68,6 +68,7 @@ export class MarcadorController {
    * Congela/cierra los datos de un marcador para un año específico
    * POST /marcador/:id/anual/:anio/cerrar
    */
+  @Roles(Role.SuperAdmin, Role.Admin)
   @Post(':id/anual/:anio/cerrar')
   cerrarAnio(@Param('id') id: string, @Param('anio') anio: string) {
     return this.marcadorService.cerrarAnio(+id, +anio);

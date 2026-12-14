@@ -1,4 +1,9 @@
-import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
+import {
+  Injectable,
+  NotFoundException,
+  BadRequestException,
+  ConflictException,
+} from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { Marcador } from './entities/marcador.entity';
@@ -476,9 +481,22 @@ async remove(id: number) {
 
   /**
    * Congela los datos actuales de un marcador para un año específico.
-   * Si ya existe un registro para ese año, lo actualiza.
+   * Un año ya archivado no se vuelve a cerrar: se pisaría el archivo con datos
+   * posteriores (o ya limpiados para el año nuevo).
    */
   async cerrarAnio(marcadorId: number, anio: number): Promise<MarcadorAnual> {
+    const anioActual = new Date().getFullYear();
+    if (!Number.isInteger(anio) || anio < 2000 || anio > anioActual) {
+      throw new BadRequestException(`El año a cerrar debe estar entre 2000 y ${anioActual}`);
+    }
+
+    const archivado = await this.marcadorAnualRepo.findOne({
+      where: { marcador_id: marcadorId, anio },
+    });
+    if (archivado) {
+      throw new ConflictException(`El año ${anio} ya está archivado para este marcador`);
+    }
+
     const marcador = await this.marcadorRepo.findOne({
       where: { id: marcadorId },
       relations: [
@@ -497,59 +515,30 @@ async remove(id: number) {
       throw new NotFoundException('Marcador no encontrado');
     }
 
-    // Verificar si ya existe un registro para ese año
-    let registroAnual = await this.marcadorAnualRepo.findOne({
-      where: { marcador_id: marcadorId, anio },
+    const registroAnual = this.marcadorAnualRepo.create({
+      marcador_id: marcadorId,
+      marcador: marcador,
+      anio,
+      nombre: marcador.nombre,
+      apellido: marcador.apellido,
+      direccion: marcador.direccion,
+      telefono: marcador.telefono,
+      dni: marcador.dni,
+      barrio: marcador.barrio,
+      tiempo_residencia: marcador.tiempo_residencia,
+      notas: marcador.notas,
+      latitud: marcador.latitud,
+      longitud: marcador.longitud,
+      icono: marcador.icono,
+      integrantes_snapshot: marcador.integrantes || [],
+      programas_snapshot: marcador.programas || [],
+      estudios_snapshot: marcador.estudios || [],
+      ocupaciones_snapshot: marcador.ocupaciones || [],
+      viviendas_snapshot: marcador.viviendas || [],
+      servicios_snapshot: marcador.servicios || [],
+      salud_snapshot: marcador.salud || [],
+      fechaCierre: new Date(),
     });
-
-    if (registroAnual) {
-      // Actualizar el snapshot existente
-      registroAnual.nombre = marcador.nombre;
-      registroAnual.apellido = marcador.apellido;
-      registroAnual.direccion = marcador.direccion;
-      registroAnual.telefono = marcador.telefono;
-      registroAnual.dni = marcador.dni;
-      registroAnual.barrio = marcador.barrio;
-      registroAnual.tiempo_residencia = marcador.tiempo_residencia;
-      registroAnual.notas = marcador.notas;
-      registroAnual.latitud = marcador.latitud;
-      registroAnual.longitud = marcador.longitud;
-      registroAnual.icono = marcador.icono;
-      registroAnual.integrantes_snapshot = marcador.integrantes || [];
-      registroAnual.programas_snapshot = marcador.programas || [];
-      registroAnual.estudios_snapshot = marcador.estudios || [];
-      registroAnual.ocupaciones_snapshot = marcador.ocupaciones || [];
-      registroAnual.viviendas_snapshot = marcador.viviendas || [];
-      registroAnual.servicios_snapshot = marcador.servicios || [];
-      registroAnual.salud_snapshot = marcador.salud || [];
-      registroAnual.fechaCierre = new Date();
-    } else {
-      // Crear nuevo registro anual
-      registroAnual = this.marcadorAnualRepo.create({
-        marcador_id: marcadorId,
-        marcador: marcador,
-        anio,
-        nombre: marcador.nombre,
-        apellido: marcador.apellido,
-        direccion: marcador.direccion,
-        telefono: marcador.telefono,
-        dni: marcador.dni,
-        barrio: marcador.barrio,
-        tiempo_residencia: marcador.tiempo_residencia,
-        notas: marcador.notas,
-        latitud: marcador.latitud,
-        longitud: marcador.longitud,
-        icono: marcador.icono,
-        integrantes_snapshot: marcador.integrantes || [],
-        programas_snapshot: marcador.programas || [],
-        estudios_snapshot: marcador.estudios || [],
-        ocupaciones_snapshot: marcador.ocupaciones || [],
-        viviendas_snapshot: marcador.viviendas || [],
-        servicios_snapshot: marcador.servicios || [],
-        salud_snapshot: marcador.salud || [],
-        fechaCierre: new Date(),
-      });
-    }
 
     const snapshotGuardado = await this.marcadorAnualRepo.save(registroAnual);
 
