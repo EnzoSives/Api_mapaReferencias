@@ -31,6 +31,25 @@ export class MarcadorService {
     private programaRepo: Repository<Programa>,
   ) {}
 
+  /**
+   * Ejecuta un guardado de varios pasos en una sola transacción: si algo falla,
+   * no queda nada a medias. El trabajo recibe este mismo servicio con los
+   * repositorios atados a la transacción.
+   */
+  private enTransaccion<T>(trabajo: (servicio: MarcadorService) => Promise<T>): Promise<T> {
+    return this.marcadorRepo.manager.transaction((manager) =>
+      trabajo(
+        new MarcadorService(
+          manager.getRepository(Marcador),
+          manager.getRepository(MarcadorHistorial),
+          manager.getRepository(MarcadorAnual),
+          manager.getRepository(IntegranteFamilia),
+          manager.getRepository(Programa),
+        ),
+      ),
+    );
+  }
+
   create(data: Partial<Marcador>) {
     const anioActual = new Date().getFullYear();
     const nuevo = this.marcadorRepo.create({
@@ -161,7 +180,11 @@ export class MarcadorService {
     }
   }
 
-  async update(id: number, data: Partial<Marcador>) {
+  update(id: number, data: Partial<Marcador>) {
+    return this.enTransaccion((s) => s.actualizar(id, data));
+  }
+
+  private async actualizar(id: number, data: Partial<Marcador>) {
     // Primero verificar que el marcador existe
     const marcadorExistente = await this.marcadorRepo.findOne({
       where: { id },
@@ -310,7 +333,11 @@ export class MarcadorService {
   }
 }
 
-async remove(id: number) {
+  remove(id: number) {
+    return this.enTransaccion((s) => s.eliminar(id));
+  }
+
+private async eliminar(id: number) {
   // Eliminar registros relacionados manualmente
   await this.integranteRepo.delete({ marcador: { id } });
   await this.programaRepo.delete({ marcador: { id } });
@@ -484,7 +511,11 @@ async remove(id: number) {
    * Un año ya archivado no se vuelve a cerrar: se pisaría el archivo con datos
    * posteriores (o ya limpiados para el año nuevo).
    */
-  async cerrarAnio(marcadorId: number, anio: number): Promise<MarcadorAnual> {
+  cerrarAnio(marcadorId: number, anio: number): Promise<MarcadorAnual> {
+    return this.enTransaccion((s) => s.archivarAnio(marcadorId, anio));
+  }
+
+  private async archivarAnio(marcadorId: number, anio: number): Promise<MarcadorAnual> {
     const anioActual = new Date().getFullYear();
     if (!Number.isInteger(anio) || anio < 2000 || anio > anioActual) {
       throw new BadRequestException(`El año a cerrar debe estar entre 2000 y ${anioActual}`);
